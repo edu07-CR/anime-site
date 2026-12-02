@@ -2,7 +2,7 @@ import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
-import { ShieldAlert, ArrowLeft, Users, MessageSquare, Star, Eye, Tv } from 'lucide-react';
+import { ShieldAlert, ArrowLeft, Users, MessageSquare, Star, Eye, Tv, Mic2 } from 'lucide-react';
 import { ToggleChat } from '@/components/admin/ToggleChat';
 import { ToggleFeed } from '@/components/admin/ToggleFeed';
 import { GerenciarStreaming } from '@/components/admin/GerenciarStreaming';
@@ -92,6 +92,24 @@ export default async function AdminPage() {
         </div>
         <GerenciarStreaming />
       </div>
+
+      {/* NOVO: GERENCIADOR DE DUBLADOS */}
+      <Link href="/admin/dublados" className="bg-surface border border-border p-6 rounded-xl mb-8 flex items-center justify-between hover:border-accent transition-colors group">
+        <div className="flex items-center gap-4">
+          <div className="p-3 bg-accent/10 rounded-lg text-accent">
+            <Mic2 size={24} />
+          </div>
+          <div>
+            <h2 className="text-xl font-bold text-text group-hover:text-accent transition-colors">
+              Gerenciar Dublados
+            </h2>
+            <p className="text-muted text-sm mt-1">
+              Adicione animes que possuem dublagem em português e defina os dias de lançamento.
+            </p>
+          </div>
+        </div>
+        <ArrowLeft className="rotate-180 text-muted group-hover:text-accent transition-colors" size={20} />
+      </Link>
 
       {/* ESTATÍSTICAS */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">

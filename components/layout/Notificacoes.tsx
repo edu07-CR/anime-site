@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { Bell, Check } from 'lucide-react';
+import { Bell, Check, Trash2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { formatDistanceToNow } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -29,7 +29,6 @@ export function Notificacoes() {
       if (!user) return;
       setUserId(user.id);
 
-      // 1. Busca inicial das notificações
       const { data } = await supabase
         .from('notifications')
         .select('*')
@@ -39,8 +38,6 @@ export function Notificacoes() {
 
       if (data) setNotificacoes(data);
 
-      // 2. Configura o Realtime (A ORDEM AQUI É CRUCIAL)
-      // Usamos um nome de canal único com timestamp para evitar conflitos
       const channelName = `notificacoes-${user.id}-${Date.now()}`;
       
       channel = supabase
@@ -58,12 +55,11 @@ export function Notificacoes() {
             setNotificacoes((prev) => [novaNotificacao, ...prev].slice(0, 10));
           }
         )
-        .subscribe(); // <-- SEMPRE POR ÚLTIMO
+        .subscribe();
     };
 
     init();
 
-    // Fecha o menu se clicar fora
     const handleClickOutside = (event: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
         setIsOpen(false);
@@ -74,12 +70,11 @@ export function Notificacoes() {
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
       if (channel) {
-        supabase.removeChannel(channel); // Limpa o canal ao desmontar
+        supabase.removeChannel(channel);
       }
     };
   }, [supabase]);
 
-  // Marcar como lida
   const marcarComoLida = async (id: string) => {
     if (!userId) return;
     
@@ -94,7 +89,6 @@ export function Notificacoes() {
     );
   };
 
-  // Marcar todas como lidas
   const marcarTodasComoLidas = async () => {
     if (!userId) return;
     
@@ -105,6 +99,19 @@ export function Notificacoes() {
       .eq('is_read', false);
 
     setNotificacoes((prev) => prev.map((n) => ({ ...n, is_read: true })));
+  };
+
+  const excluirNotificacao = async (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!userId) return;
+
+    setNotificacoes((prev) => prev.filter((n) => n.id !== id));
+
+    await supabase
+      .from('notifications')
+      .delete()
+      .eq('id', id)
+      .eq('user_id', userId);
   };
 
   const naoLidas = notificacoes.filter((n) => !n.is_read).length;
@@ -147,7 +154,8 @@ export function Notificacoes() {
                 <div
                   key={notif.id}
                   onClick={() => marcarComoLida(notif.id)}
-                  className={`p-4 border-b border-border last:border-0 cursor-pointer transition-colors hover:bg-bg/50 ${
+                  // Adicionado 'relative' e 'pr-12' para dar espaço ao botão
+                  className={`relative pr-12 p-4 border-b border-border last:border-0 cursor-pointer transition-colors hover:bg-bg/50 ${
                     !notif.is_read ? 'bg-accent/5' : ''
                   }`}
                 >
@@ -163,6 +171,15 @@ export function Notificacoes() {
                       </span>
                     </div>
                   </div>
+
+                  {/* BOTÃO DE EXCLUIR (Agora sempre visível) */}
+                  <button
+                    onClick={(e) => excluirNotificacao(notif.id, e)}
+                    className="absolute top-4 right-4 p-1.5 text-muted hover:text-red-500 hover:bg-red-500/10 rounded-md transition-all cursor-pointer"
+                    title="Excluir notificação"
+                  >
+                    <Trash2 size={16} />
+                  </button>
                 </div>
               ))
             )}

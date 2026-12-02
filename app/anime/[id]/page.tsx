@@ -1,7 +1,8 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowLeft, Star, CalendarClock } from 'lucide-react';
-import { BotaoEsperaAniList } from '@/components/anime/BotaoEsperaAniList';
+// Importação do AcoesAnime adicionada
+import { AcoesAnime } from '@/components/anime/AcoesAnime'; 
 import { BotaoTrailer } from '@/components/anime/BotaoTrailer';
 import { SecaoComentarios } from '@/components/anime/SecaoComentarios'; 
 import { EspacoAnuncio } from '@/components/layout/EspacoAnuncio';
@@ -201,9 +202,10 @@ export default async function AnimePage({ params }: { params: Promise<{ id: stri
                 ))}
               </div>
 
-              {/* CONTAINER DOS CARDS DE AÇÃO (CORRIGIDO) */}
+              {/* CONTAINER DOS CARDS DE AÇÃO */}
               <div className="flex flex-col gap-6">
-                {/* LÓGICA DA CAIXA ROXA AQUI (Agora com max-w-md para alinhar com a de baixo) */}
+                
+                {/* LÓGICA DA CAIXA ROXA AQUI - SUBSTITUÍDO PELO ACOESANIME */}
                 <div className="w-full max-w-md">
                   {isProximo ? (
                     <div className="w-full bg-accent/10 border border-accent/20 rounded-xl p-6 flex flex-col items-start">
@@ -216,7 +218,9 @@ export default async function AnimePage({ params }: { params: Promise<{ id: stri
                       </p>
                     </div>
                   ) : (
-                    <BotaoEsperaAniList />
+                    <div className="w-full bg-surface/40 border border-border rounded-xl p-5">
+                       <AcoesAnime animeId={anime.id} />
+                    </div>
                   )}
                 </div>
                 

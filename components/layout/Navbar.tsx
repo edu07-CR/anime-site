@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
-import { CalendarDays, Trophy, User, LogOut, Compass, MessageCircle, LayoutGrid, Menu, X, ShieldAlert, MessageSquareWarning, CalendarClock } from 'lucide-react';
+import { CalendarDays, Trophy, User, LogOut, Compass, MessageCircle, LayoutGrid, Menu, X, ShieldAlert, MessageSquareWarning, CalendarClock, PlaySquare, Library, ChevronDown, Sparkles } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { User as SupabaseUser } from '@supabase/supabase-js';
 import { ThemeToggle } from './ThemeToggle';
@@ -13,11 +13,19 @@ import { Notificacoes } from './Notificacoes';
 import { BuscaGlobal } from './BuscaGlobal';
 import { ModalFeedback } from './ModalFeedback';
 
+// Itens fixos do menu desktop
 const navItems = [
   { name: 'Lançamentos', href: '/', icon: CalendarDays },
-  { name: 'Próximos', href: '/proximos-lancamentos', icon: CalendarClock }, // <-- NOVO ITEM AQUI
+  { name: 'Continuando', href: '/continuando', icon: PlaySquare },
+  { name: 'Próximos', href: '/proximos-lancamentos', icon: CalendarClock },
   { name: 'Mensagens', href: '/mensagens', icon: MessageCircle },
   { name: 'Feed', href: '/feed', icon: LayoutGrid },
+];
+
+// Itens que vão para o dropdown "Explorar"
+const explorarItems = [
+  { name: 'Catálogo', href: '/catalogo', icon: Library },
+  { name: 'Destaques', href: '/destaques', icon: Compass },
   { name: 'Meu Top 10', href: '/top10', icon: Trophy },
 ];
 
@@ -32,13 +40,27 @@ export function Navbar() {
   const [avatarUrl, setAvatarUrl] = useState<string>('');
   const [isAdmin, setIsAdmin] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isExplorarOpen, setIsExplorarOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [feedbackAberto, setFeedbackAberto] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
 
+  // Referência para fechar o menu Explorar ao clicar fora
+  const explorarRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (explorarRef.current && !explorarRef.current.contains(event.target as Node)) {
+        setIsExplorarOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
   useEffect(() => {
@@ -101,24 +123,18 @@ export function Navbar() {
 
   return (
     <>
-      {/* DESKTOP */}
-      <header className="hidden md:flex sticky top-0 z-50 w-full h-16 bg-surface/80 backdrop-blur-md border-b border-border items-center justify-between px-6 transition-colors duration-300">
-        <Link href="/" className="flex items-center group cursor-pointer">
+      {/* DESKTOP - Header com max-w-full e overflow-hidden */}
+      <header className="hidden md:flex sticky top-0 z-50 w-full max-w-full h-16 bg-surface/80 backdrop-blur-md border-b border-border items-center justify-between px-4 lg:px-6 transition-colors duration-300">
+        <Link href="/" className="flex items-center group cursor-pointer flex-shrink-0">
           <div className="relative w-9 h-9 group-hover:scale-105 transition-transform flex-shrink-0">
-            <Image 
-              src="/icon.svg" 
-              alt="Logo AniVerse" 
-              fill 
-              className="object-contain" 
-            />
+            <Image src="/icon.svg" alt="Logo AniVerse" fill className="object-contain" />
           </div>
-          
-          <span className="text-xl font-bold tracking-wider text-text ml-0">
+          <span className="text-xl font-bold tracking-wider text-text ml-0 hidden lg:block">
             <span className="text-accent">NI</span><span>VERSE</span>
           </span>
         </Link>
 
-        <nav className="flex items-center gap-1 lg:gap-2">
+        <nav className="flex items-center gap-1 lg:gap-2 flex-1 justify-end">
           {navItems.map((item) => {
             const isActive = pathname === item.href;
             const Icon = item.icon;
@@ -126,12 +142,12 @@ export function Navbar() {
               <Link
                 key={item.name}
                 href={item.href}
-                className={`relative flex items-center gap-2 px-3 lg:px-4 py-2 rounded-lg transition-colors font-medium text-sm cursor-pointer ${
+                className={`relative flex items-center gap-2 px-3 py-2 rounded-lg transition-colors font-medium text-sm cursor-pointer whitespace-nowrap ${
                   isActive ? 'bg-accent/10 text-accent' : 'text-muted hover:text-text hover:bg-bg'
                 }`}
               >
                 <Icon size={18} />
-                <span className="hidden lg:block">{item.name}</span>
+                <span className="hidden xl:block">{item.name}</span>
                 
                 {item.name === 'Mensagens' && unreadCount > 0 && (
                   <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
@@ -142,25 +158,56 @@ export function Navbar() {
             );
           })}
 
-          <Link href="/destaques" className={`flex items-center gap-2 px-3 lg:px-4 py-2 rounded-lg transition-colors font-medium text-sm cursor-pointer ${pathname === '/destaques' ? 'bg-accent/10 text-accent' : 'text-muted hover:text-text hover:bg-bg'}`}>
-            <Compass size={18} />
-            <span className="hidden lg:block">Destaques</span>
-          </Link>
+          {/* BOTÃO EXPLORAR (DROPDOWN) */}
+          <div className="relative" ref={explorarRef}>
+            <button
+              onClick={() => setIsExplorarOpen(!isExplorarOpen)}
+              className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-colors font-medium text-sm cursor-pointer whitespace-nowrap ${
+                explorarItems.some(i => pathname === i.href) || isExplorarOpen
+                  ? 'bg-accent/10 text-accent' 
+                  : 'text-muted hover:text-text hover:bg-bg'
+              }`}
+            >
+              <Sparkles size={18} />
+              <span className="hidden xl:block">Explorar</span>
+              <ChevronDown size={14} className={`transition-transform ${isExplorarOpen ? 'rotate-180' : ''}`} />
+            </button>
+
+            {isExplorarOpen && (
+              <div className="absolute top-full right-0 mt-2 w-48 bg-surface border border-border rounded-xl shadow-2xl py-2 flex flex-col z-[100]">
+                {explorarItems.map(item => {
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.name}
+                      href={item.href}
+                      onClick={() => setIsExplorarOpen(false)}
+                      className={`flex items-center gap-3 px-4 py-3 text-sm font-medium transition-colors ${
+                        pathname === item.href ? 'text-accent bg-accent/5' : 'text-text hover:bg-bg'
+                      }`}
+                    >
+                      <Icon size={16} /> {item.name}
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
 
           {isAdmin && (
             <Link 
               href="/admin" 
-              className={`flex items-center gap-2 px-3 lg:px-4 py-2 rounded-lg transition-colors font-medium text-sm cursor-pointer ${
+              className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-colors font-medium text-sm cursor-pointer whitespace-nowrap ${
                 pathname === '/admin' ? 'bg-red-500/10 text-red-500' : 'text-muted hover:text-red-500 hover:bg-red-500/10'
               }`}
             >
               <ShieldAlert size={18} />
-              <span className="hidden lg:block">Admin</span>
+              <span className="hidden xl:block">Admin</span>
             </Link>
           )}
           
-          <div className="mx-2"><BuscaGlobal /></div>
-          <div className="mx-2"><ThemeToggle /></div>
+          <div className="mx-1 xl:mx-2"><BuscaGlobal /></div>
+          <div className="mx-1 xl:mx-2"><ThemeToggle /></div>
           <Notificacoes />
 
           <div className="relative">
@@ -182,15 +229,15 @@ export function Navbar() {
               {user ? (
                 <>
                   {avatarUrl ? (
-                    <div className="relative w-7 h-7 rounded-full overflow-hidden">
+                    <div className="relative w-7 h-7 rounded-full overflow-hidden flex-shrink-0">
                       <Image src={avatarUrl} alt="Avatar" fill className="object-cover" />
                     </div>
                   ) : (
-                    <div className="w-7 h-7 rounded-full bg-border flex items-center justify-center">
+                    <div className="w-7 h-7 rounded-full bg-border flex items-center justify-center flex-shrink-0">
                       <User size={14} />
                     </div>
                   )}
-                  <span className="text-sm font-medium pr-2 max-w-[100px] truncate">{username || 'Meu Perfil'}</span>
+                  <span className="text-sm font-medium pr-2 max-w-[80px] truncate hidden lg:block">{username || 'Meu Perfil'}</span>
                 </>
               ) : (
                 <>
@@ -200,7 +247,7 @@ export function Navbar() {
               )}
             </button>
 
-            {/* MENU DESKTOP */}
+            {/* MENU DESKTOP PERFIL */}
             {isMenuOpen && user && (
               <div className="absolute right-0 top-full mt-2 w-48 bg-surface border border-border rounded-xl shadow-2xl py-2 flex flex-col z-50">
                 <Link href="/perfil" onClick={() => setIsMenuOpen(false)} className="px-4 py-3 text-sm text-text hover:bg-bg transition-colors block w-full text-left">
@@ -227,7 +274,6 @@ export function Navbar() {
         {navItems.map((item) => {
           const isActive = pathname === item.href;
           const Icon = item.icon;
-          if (item.name === 'Meu Top 10') return null; 
           
           return (
             <Link
@@ -261,7 +307,7 @@ export function Navbar() {
       {isMobileMenuOpen && mounted && createPortal(
         <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-sm" onClick={() => setIsMobileMenuOpen(false)}>
           <div 
-            className="absolute bottom-0 left-0 right-0 bg-surface rounded-t-3xl p-6 pb-24 flex flex-col gap-4 shadow-2xl animate-slide-up" 
+            className="absolute bottom-0 left-0 right-0 bg-surface rounded-t-3xl p-6 pb-24 flex flex-col gap-4 shadow-2xl animate-slide-up max-h-[90vh] overflow-y-auto" 
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-4">
@@ -269,12 +315,14 @@ export function Navbar() {
               <button onClick={() => setIsMobileMenuOpen(false)} className="text-muted hover:text-text"><X size={24} /></button>
             </div>
 
-            <Link href="/destaques" onClick={() => setIsMobileMenuOpen(false)} className="flex items-center gap-3 p-4 bg-bg rounded-xl text-text font-medium hover:bg-border transition-colors">
-              <Compass size={20} className="text-accent" /> Destaques
-            </Link>
-            <Link href="/top10" onClick={() => setIsMobileMenuOpen(false)} className="flex items-center gap-3 p-4 bg-bg rounded-xl text-text font-medium hover:bg-border transition-colors">
-              <Trophy size={20} className="text-accent" /> Meu Top 10
-            </Link>
+            {explorarItems.map(item => {
+               const Icon = item.icon;
+               return (
+                <Link key={item.name} href={item.href} onClick={() => setIsMobileMenuOpen(false)} className="flex items-center gap-3 p-4 bg-bg rounded-xl text-text font-medium hover:bg-border transition-colors">
+                  <Icon size={20} className="text-accent" /> {item.name}
+                </Link>
+               )
+            })}
 
             {isAdmin && (
               <Link href="/admin" onClick={() => setIsMobileMenuOpen(false)} className="flex items-center gap-3 p-4 bg-red-500/10 text-red-500 rounded-xl font-medium hover:bg-red-500/20 transition-colors">

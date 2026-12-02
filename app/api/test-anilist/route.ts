@@ -1,12 +1,18 @@
 import { NextResponse } from 'next/server';
 
-// ==========================================
-// 1. QUERY DO ANILIST (PLANO A)
-// ==========================================
+// Query com filtro de temporada atual
 const ANILIST_QUERY = `
-  query {
-    Page(page: 1, perPage: 50) {
-      media(status: RELEASING, sort: POPULARITY_DESC, type: ANIME) {
+  query ($page: Int, $temporada: MediaSeason, $ano: Int) {
+    Page(page: $page, perPage: 50) {
+      media(
+        status: RELEASING, 
+        type: ANIME, 
+        isAdult: false, 
+        genre_not_in: ["Ecchi", "Hentai"], 
+        season: $temporada,
+        seasonYear: $ano,
+        sort: POPULARITY_DESC
+      ) {
         id
         title { romaji english native }
         coverImage { extraLarge large }
@@ -17,16 +23,40 @@ const ANILIST_QUERY = `
   }
 `;
 
-// ==========================================
-// 2. FALLBACK DO JIKAN (Plano B Otimizado)
-// ==========================================
+async function fetchPagina(page: number, temporada: string, ano: number) {
+  try {
+    const response = await fetch('https://graphql.anilist.co', {
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/json', 
+        'Accept': 'application/json',
+        'User-Agent': 'AniVerse/1.0 (https://www.aniverse.com.br)'
+      },
+      body: JSON.stringify({ 
+        query: ANILIST_QUERY, 
+        variables: { page, temporada, ano } 
+      }),
+      next: { revalidate: 21600 }
+    });
+
+    if (!response.ok) return null;
+    const json = await response.json();
+    if (json.errors) return null;
+    
+    return json.data.Page.media;
+  } catch {
+    return null;
+  }
+}
+
+// Fallback do Jikan (mantido)
 async function fetchJikanFallback(diaSelecionado: number) {
   const res = await fetch('https://api.jikan.moe/v4/seasons/now?limit=25&sfw=true', {
     headers: { 'User-Agent': 'AniVerse/1.0 (https://www.aniverse.com.br)' },
-    next: { revalidate: 21600 } // Next.js cuida do cache por 6 horas
+    next: { revalidate: 21600 }
   });
 
-  if (!res.ok) throw new Error('Jikan falhou ao buscar a temporada');
+  if (!res.ok) throw new Error('Jikan falhou');
   
   const json = await res.json();
   const animesDoJikan = json.data;
@@ -41,41 +71,43 @@ async function fetchJikanFallback(diaSelecionado: number) {
     title: anime.title_english || anime.title,
     coverUrl: anime.images.webp.large_image_url,
     score: anime.score ? anime.score * 10 : 0, 
-    formattedTime: anime.broadcast.time ? anime.broadcast.time : '00:00',
-    episode: anime.episodes || 1, // Pega o total de eps direto do objeto
+    formattedTime: anime.broadcast.time || '00:00',
+    episode: anime.episodes || 1,
     source: 'jikan' 
   }));
 }
 
-// ==========================================
-// 3. A ROTA GET
-// ==========================================
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const diaUrl = searchParams.get('dia');
+  
   const mapaDias: Record<string, number> = { 'dom': 0, 'seg': 1, 'ter': 2, 'qua': 3, 'qui': 4, 'sex': 5, 'sab': 6 };
-  const diaSelecionado = mapaDias[diaUrl || 'qua']; 
+  const diaSelecionado = mapaDias[diaUrl || 'qua'];
+
+  // Calcula a temporada e o ano atual
+  const dataHoje = new Date();
+  const mes = dataHoje.getMonth();
+  const ano = dataHoje.getFullYear();
+  
+  let temporadaAtual = 'WINTER';
+  if (mes >= 3 && mes <= 5) temporadaAtual = 'SPRING';
+  else if (mes >= 6 && mes <= 8) temporadaAtual = 'SUMMER';
+  else if (mes >= 9 && mes <= 11) temporadaAtual = 'FALL';
 
   try {
-    // ---- TENTATIVA 1: ANILIST ----
-    const response = await fetch('https://graphql.anilist.co', {
-      method: 'POST',
-      headers: { 
-        'Content-Type': 'application/json', 
-        'Accept': 'application/json',
-        'User-Agent': 'AniVerse/1.0 (https://www.aniverse.com.br)'
-      },
-      body: JSON.stringify({ query: ANILIST_QUERY }),
-      next: { revalidate: 21600 } 
-    });
+    // Busca páginas 1 a 5 (até 250 animes da temporada)
+    const paginas = [1, 2, 3, 4, 5];
+    const resultados = await Promise.all(paginas.map(p => fetchPagina(p, temporadaAtual, ano)));
 
-    if (!response.ok) throw new Error('AniList caiu');
-    const json = await response.json();
-    
-    if (json.errors) throw new Error('AniList retornou erro');
+    const todosAnimes = resultados
+      .flatMap(res => res || [])
+      .filter((anime: any) => anime && anime.nextAiringEpisode !== null);
 
-    const animesDoAniList = json.data.Page.media
-      .filter((anime: any) => anime.nextAiringEpisode !== null)
+    const animesUnicos = Array.from(
+      new Map(todosAnimes.map(anime => [anime.id, anime])).values()
+    );
+
+    const animesDoAniList = animesUnicos
       .filter((anime: any) => {
         const dataLancamento = new Date(anime.nextAiringEpisode.airingAt * 1000);
         return dataLancamento.getDay() === diaSelecionado;
@@ -95,23 +127,18 @@ export async function GET(req: Request) {
           episode: anime.nextAiringEpisode.episode,
           source: 'anilist'
         };
-      });
+      })
+      .sort((a, b) => a.formattedTime.localeCompare(b.formattedTime));
 
     return NextResponse.json({ success: true, animesDeHoje: animesDoAniList, source: 'AniList' });
 
   } catch (error) {
-    // ---- TENTATIVA 2: JIKAN (FALLBACK AUTOMÁTICO) ----
-    console.warn("⚠️ AniList falhou. Acionando fallback automático (Jikan)...");
-    
     try {
       const animesDoJikan = await fetchJikanFallback(diaSelecionado);
-      return NextResponse.json({ success: true, animesDeHoje: animesDoJikan, source: 'Jikan (Fallback)' });
-      
+      return NextResponse.json({ success: true, animesDeHoje: animesDoJikan, source: 'Jikan' });
     } catch (jikanError) {
-      // ---- TENTATIVA 3: TUDO FALHOU ----
-      console.error("🚨 Ambas as APIs caíram:", jikanError);
       return NextResponse.json(
-        { error: "As APIs de anime estão em manutenção. Tente novamente mais tarde.", animesDeHoje: [] }, 
+        { error: "APIs em manutenção.", animesDeHoje: [] }, 
         { status: 503 }
       );
     }
