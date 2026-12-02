@@ -1,22 +1,21 @@
 import { NextResponse } from 'next/server';
 
 const ANILIST_QUERY = `
-  query ($page: Int, $anoAtual: Int) {
+  query ($page: Int) {
     Page(page: $page, perPage: 50) {
       media(
         status: RELEASING, 
         type: ANIME, 
         isAdult: false, 
         genre_not_in: ["Ecchi", "Hentai"], 
-        seasonYear: $anoAtual,
         sort: POPULARITY_DESC
       ) {
         id
         title { romaji english native }
         coverImage { extraLarge large }
         averageScore
-        season # ADICIONADO AQUI (WINTER, SPRING, SUMMER, FALL)
-        seasonYear # ADICIONADO AQUI (2026)
+        season
+        seasonYear # ADICIONADO AQUI
         nextAiringEpisode { airingAt timeUntilAiring episode }
       }
     }
@@ -25,8 +24,6 @@ const ANILIST_QUERY = `
 
 async function fetchPagina(page: number) {
   try {
-    const anoAtual = new Date().getFullYear();
-
     const response = await fetch('https://graphql.anilist.co', {
       method: 'POST',
       headers: { 
@@ -34,26 +31,22 @@ async function fetchPagina(page: number) {
         'Accept': 'application/json',
         'User-Agent': 'AniVerse/1.0 (https://www.aniverse.com.br)'
       },
-      body: JSON.stringify({ 
-        query: ANILIST_QUERY, 
-        variables: { page, anoAtual } 
-      }),
+      body: JSON.stringify({ query: ANILIST_QUERY, variables: { page } }),
       next: { revalidate: 21600 }
     });
 
     if (!response.ok) return null;
     const json = await response.json();
     if (json.errors) return null;
-    
     return json.data.Page.media;
-  } catch (error) {
+  } catch {
     return null;
   }
 }
 
 export async function GET() {
   try {
-    const paginas = [1, 2, 3, 4];
+    const paginas = [1, 2, 3, 4, 5];
     const resultados = await Promise.all(paginas.map(p => fetchPagina(p)));
 
     const todosAnimes = resultados
@@ -70,7 +63,6 @@ export async function GET() {
         hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo'
       });
 
-      // TRADUZINDO A TEMPORADA PARA O PORTUGUÊS
       let temporadaPT = 'Desconhecida';
       if (anime.season === 'WINTER') temporadaPT = 'Inverno';
       if (anime.season === 'SPRING') temporadaPT = 'Primavera';
@@ -84,17 +76,15 @@ export async function GET() {
         score: anime.averageScore || 0,
         formattedTime,
         episode: anime.nextAiringEpisode.episode,
-        season: anime.season, // Enviando o código (WINTER, etc)
-        seasonName: temporadaPT, // Enviando o nome em PT
-        seasonYear: anime.seasonYear,
+        season: anime.season,
+        seasonName: temporadaPT,
+        seasonYear: anime.seasonYear, // NOVO AQUI
         source: 'anilist'
       };
     }).sort((a, b) => (b.score || 0) - (a.score || 0));
 
     return NextResponse.json({ animes: animesFormatados });
-
   } catch (error) {
-    console.error("Erro na rota:", error);
     return NextResponse.json({ animes: [], error: "Falha interna" }, { status: 500 });
   }
 }

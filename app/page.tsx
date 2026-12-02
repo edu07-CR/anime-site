@@ -1,10 +1,10 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { SeletorDias } from '@/components/lancamentos/SeletorDias';
 import { GridAnimes } from '@/components/lancamentos/GridAnimes';
 import { AnimeData } from '@/components/lancamentos/CardAnime';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, ArrowDownWideNarrow, Clock, Star } from 'lucide-react';
 import { EspacoAnuncio } from '@/components/layout/EspacoAnuncio';
 import { MetaChat } from '@/components/layout/MetaChat'; 
 
@@ -29,6 +29,9 @@ export default function Home() {
   const [temporada, setTemporada] = useState<string>('');
   const [erroApi, setErroApi] = useState<string | null>(null);
   const [reloadTrigger, setReloadTrigger] = useState<number>(0);
+  
+  // NOVO: Estado para controlar a ordenação
+  const [ordenacao, setOrdenacao] = useState<'horario' | 'nota'>('horario');
 
   useEffect(() => {
     setTemporada(getTemporadaAtual());
@@ -78,10 +81,20 @@ export default function Home() {
     fetchAnimes();
   }, [diaSelecionado, reloadTrigger]);
 
+  // NOVO: Lógica para ordenar a lista
+  const animesOrdenados = useMemo(() => {
+    const lista = [...animes];
+    if (ordenacao === 'nota') {
+      // Ordena da maior nota para a menor
+      return lista.sort((a, b) => (b.score || 0) - (a.score || 0));
+    }
+    // Ordena pelo horário (padrão atual)
+    return lista.sort((a, b) => (a.formattedTime || '').localeCompare(b.formattedTime || ''));
+  }, [animes, ordenacao]);
+
   return (
-    // ALTERAÇÃO AQUI: Adicionado max-w-7xl mx-auto px-4 py-8
     <div className="w-full max-w-7xl mx-auto px-4 py-8 overflow-x-hidden">
-            
+      
       <header className="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-2">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold text-text flex items-center gap-3">
@@ -102,10 +115,36 @@ export default function Home() {
         <MetaChat />
       </div>
 
-      <SeletorDias 
-        diaSelecionado={diaSelecionado} 
-        onChangeDia={setDiaSelecionado} 
-      />
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
+        <SeletorDias 
+          diaSelecionado={diaSelecionado} 
+          onChangeDia={setDiaSelecionado} 
+        />
+
+        {/* NOVO: BOTÕES DE ORDENAÇÃO */}
+        <div className="flex items-center gap-2 bg-surface border border-border rounded-xl p-1 self-start md:self-auto">
+          <button
+            onClick={() => setOrdenacao('horario')}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-all cursor-pointer ${
+              ordenacao === 'horario' 
+                ? 'bg-accent text-white shadow-sm' 
+                : 'text-muted hover:text-text hover:bg-bg'
+            }`}
+          >
+            <Clock size={16} /> Horário
+          </button>
+          <button
+            onClick={() => setOrdenacao('nota')}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-all cursor-pointer ${
+              ordenacao === 'nota' 
+                ? 'bg-accent text-white shadow-sm' 
+                : 'text-muted hover:text-text hover:bg-bg'
+            }`}
+          >
+            <Star size={16} /> Melhores Notas
+          </button>
+        </div>
+      </div>
 
       <div className="mt-8">
         <h2 className="sr-only">Animes de Hoje</h2> 
@@ -123,7 +162,7 @@ export default function Home() {
             </button>
           </div>
         ) : (
-          <GridAnimes animes={animes} isLoading={isLoading} />
+          <GridAnimes animes={animesOrdenados} isLoading={isLoading} />
         )}
       </div>
 

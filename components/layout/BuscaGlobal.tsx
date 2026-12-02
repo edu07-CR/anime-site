@@ -40,6 +40,7 @@ export function BuscaGlobal() {
   }, [aberto]);
 
   useEffect(() => {
+    // CORREÇÃO: O nome da variável do setTimeout deve ser o mesmo do clearTimeout
     const delayDebounceFn = setTimeout(async () => {
       if (query.trim().length < 2) {
         setAnimes([]);
@@ -49,7 +50,7 @@ export function BuscaGlobal() {
 
       setBuscando(true);
 
-      // 1. Busca Usuários no Supabase (igual antes)
+      // 1. Busca Usuários no Supabase
       const { data: usersData } = await supabase
         .from('profiles')
         .select('id, username, avatar_url, is_admin')
@@ -57,26 +58,22 @@ export function BuscaGlobal() {
         .limit(5);
       if (usersData) setUsuarios(usersData);
 
-      // 2. Busca Animes APENAS nos Lançamentos
+      // 2. Busca Animes na nossa nova rota local
       try {
-        // Aqui você troca para a sua rota de lançamentos.
-        // Se a sua rota for /api/destaques ou outra, é só ajustar o fetch.
-        const res = await fetch('/api/lancamentos-semana'); 
+        const res = await fetch(`/api/search-local?q=${encodeURIComponent(query)}`);
+        
         if (res.ok) {
           const data = await res.json();
-          // Filtra os animes que contém o termo digitado (ignorando maiúsculas/minúsculas)
-          const filtrados = data.filter((anime: any) => 
-            anime.title.toLowerCase().includes(query.toLowerCase())
-          );
-          setAnimes(filtrados.slice(0, 5)); // Pega no máximo 5
+          setAnimes(Array.isArray(data) ? data.slice(0, 5) : []);
         }
       } catch (err) {
-        console.error("Erro ao buscar lançamentos:", err);
+        console.error("Erro ao buscar animes:", err);
       }
 
       setBuscando(false);
     }, 500);
 
+    // CORREÇÃO: Usando 'delayDebounceFn' que foi definido acima
     return () => clearTimeout(delayDebounceFn);
   }, [query, supabase]);
 
@@ -105,11 +102,11 @@ export function BuscaGlobal() {
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Buscar por animes (Lançamentos) ou usuários..."
+                placeholder="Buscar por animes ou usuários..."
                 className="flex-1 bg-transparent text-text text-lg px-4 py-4 focus:outline-none placeholder:text-muted"
               />
               {buscando && <Loader2 className="animate-spin text-accent" size={20} />}
-              <button onClick={() => setAberto(false)} className="text-muted hover:text-red-500 ml-2">
+              <button onClick={() => setAberto(false)} className="text-muted hover:text-red-500 ml-2 cursor-pointer">
                 <X size={20} />
               </button>
             </div>
@@ -123,7 +120,7 @@ export function BuscaGlobal() {
                 </div>
               ) : (animes.length === 0 && usuarios.length === 0 && !buscando) ? (
                 <div className="text-center py-10 text-muted text-sm">
-                  Nenhum resultado encontrado nos lançamentos ou usuários para "{query}".
+                  Nenhum resultado encontrado para "{query}".
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -156,7 +153,7 @@ export function BuscaGlobal() {
 
                   {animes.length > 0 && (
                     <div>
-                      <h3 className="px-3 text-xs font-bold text-muted uppercase tracking-wider mb-2">Lançamentos</h3>
+                      <h3 className="px-3 text-xs font-bold text-muted uppercase tracking-wider mb-2">Animes (Lançamentos)</h3>
                       {animes.map((anime) => (
                         <Link 
                           key={anime.id} 
@@ -182,7 +179,7 @@ export function BuscaGlobal() {
 
             <div className="p-3 bg-bg/50 border-t border-border flex justify-between items-center text-xs text-muted">
               <span>Use <kbd className="font-sans bg-surface px-1 py-0.5 rounded border border-border">Esc</kbd> para fechar</span>
-              <span>Buscando apenas nos lançamentos</span>
+              <span>Buscando nos Lançamentos do site</span>
             </div>
           </div>
         </div>
